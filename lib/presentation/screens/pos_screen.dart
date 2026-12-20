@@ -23,11 +23,15 @@ class _PosScreenState extends State<PosScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final cash = double.tryParse(cashCtrl.text) ?? 0;
+          final normalizedText = cashCtrl.text.replaceAll(',', '.').trim();
+          final cash = double.tryParse(normalizedText) ?? 0.0;
           final change = cash - total;
 
           return AlertDialog(
-            title: Text('Complete Payment', style: PosTypography.display(ctx, size: 19)),
+            title: Text(
+              'Complete Payment',
+              style: PosTypography.display(ctx, size: 19),
+            ),
             content: SizedBox(
               width: 360,
               child: SingleChildScrollView(
@@ -35,65 +39,69 @@ class _PosScreenState extends State<PosScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: PosColors.deepNavyTint,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: PosColors.electricBlue.withValues(alpha: 0.4),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: PosColors.deepNavyTint,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: PosColors.electricBlue.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'TOTAL DUE',
+                            style: PosTypography.mono(
+                              ctx,
+                              size: 11,
+                              color: PosColors.skyPulse,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '\$${total.toStringAsFixed(2)}',
+                            style: PosTypography.mono(ctx, size: 24),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'TOTAL DUE',
-                          style: PosTypography.mono(
-                            ctx,
-                            size: 11,
-                            color: PosColors.skyPulse,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '\$${total.toStringAsFixed(2)}',
-                          style: PosTypography.mono(ctx, size: 24),
-                        ),
-                      ],
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: cashCtrl,
+                      keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                      style: PosTypography.mono(ctx, size: 16),
+                      decoration: const InputDecoration(
+                        labelText: 'Cash Received (\$)',
+                        prefixIcon: Icon(Icons.attach_money_rounded),
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: cashCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: PosTypography.mono(ctx, size: 16),
-                    decoration: const InputDecoration(
-                      labelText: 'Cash Received (\$)',
-                      prefixIcon: Icon(Icons.attach_money_rounded),
+                    const SizedBox(height: 12),
+                    Text(
+                      change >= 0
+                          ? 'Change Due: \$${change.toStringAsFixed(2)}'
+                          : 'Insufficient cash received',
+                      style: PosTypography.mono(
+                        ctx,
+                        size: 14,
+                        color: change >= 0 ? PosColors.success : PosColors.danger,
+                      ),
                     ),
-                    onChanged: (_) => setDialogState(() {}),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    change >= 0
-                        ? 'Change Due: \$${change.toStringAsFixed(2)}'
-                        : 'Insufficient cash received',
-                    style: PosTypography.mono(
-                      ctx,
-                      size: 14,
-                      color: change >= 0 ? PosColors.success : PosColors.danger,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel', style: TextStyle(color: PosColors.textSecondary)),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: PosColors.textSecondary),
+                ),
               ),
               FilledButton.icon(
                 icon: const Icon(Icons.check_circle_outline, size: 18),
@@ -102,6 +110,7 @@ class _PosScreenState extends State<PosScreen> {
                     ? () {
                   final order = widget.store.completeCheckout(cash);
                   Navigator.pop(ctx);
+                  if (!mounted) return;
                   showReceiptDialog(context, order);
                 }
                     : null,
@@ -110,18 +119,118 @@ class _PosScreenState extends State<PosScreen> {
           );
         },
       ),
+    ).whenComplete(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        cashCtrl.dispose();
+      });
+    });
+  }
+
+  Widget _buildProductCard(BuildContext context, dynamic p) {
+    final outOfStock = p.stock <= 0;
+
+    return Material(
+      color: outOfStock ? PosColors.obsidianSurface : PosColors.elevatedCard,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        hoverColor: PosColors.hoverSurface,
+        onTap: outOfStock ? null : () => widget.store.addToCart(p),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: outOfStock
+                  ? PosColors.borderSubtle.withValues(alpha: 0.4)
+                  : PosColors.borderSubtle,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: PosColors.deepNavyTint,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        p.category,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: PosTypography.body(
+                          context,
+                          size: 10,
+                          weight: FontWeight.w600,
+                          color: PosColors.skyPulse,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    outOfStock ? 'OUT' : '${p.stock} left',
+                    style: PosTypography.mono(
+                      context,
+                      size: 10,
+                      color: outOfStock
+                          ? PosColors.danger
+                          : p.stock <= 5
+                          ? PosColors.warning
+                          : PosColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                p.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: PosTypography.display(
+                  context,
+                  size: 13.5,
+                  weight: FontWeight.w600,
+                  color: outOfStock ? PosColors.textMuted : PosColors.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '\$${p.price.toStringAsFixed(2)}',
+                style: PosTypography.mono(
+                  context,
+                  size: 14.5,
+                  color: outOfStock ? PosColors.textMuted : PosColors.skyPulse,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
   Widget _buildCatalogSection(BuildContext context, {required bool isNarrow}) {
+    final query = _searchQuery.trim().toLowerCase();
     final filteredProducts = widget.store.products.where((p) {
-      final matchesCat = _selectedCategory == 'All' || p.category == _selectedCategory;
-      final matchesSearch = p.name.toLowerCase().contains(_searchQuery.toLowerCase());
+      final matchesCat =
+          _selectedCategory == 'All' || p.category == _selectedCategory;
+      final matchesSearch =
+          query.isEmpty || p.name.toLowerCase().contains(query);
       return matchesCat && matchesSearch;
     }).toList();
 
     return Padding(
-      padding: EdgeInsets.all(isNarrow ? 12 : 18),
+      padding: EdgeInsets.all(isNarrow ? 0 : 18),
       child: Column(
         children: [
           TextField(
@@ -175,112 +284,32 @@ class _PosScreenState extends State<PosScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Expanded(
+          isNarrow
+              ? GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 170,
+              childAspectRatio: 1.05,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+            ),
+            itemCount: filteredProducts.length,
+            itemBuilder: (_, i) =>
+                _buildProductCard(context, filteredProducts[i]),
+          )
+              : Expanded(
             child: GridView.builder(
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: isNarrow ? 170 : 210,
-                childAspectRatio: isNarrow ? 1.05 : 1.15,
+              gridDelegate:
+              const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 210,
+                childAspectRatio: 1.15,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
               ),
               itemCount: filteredProducts.length,
-              itemBuilder: (_, i) {
-                final p = filteredProducts[i];
-                final outOfStock = p.stock <= 0;
-
-                return Material(
-                  color: outOfStock
-                      ? PosColors.obsidianSurface
-                      : PosColors.elevatedCard,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    hoverColor: PosColors.hoverSurface,
-                    onTap: outOfStock ? null : () => widget.store.addToCart(p),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: outOfStock
-                              ? PosColors.borderSubtle.withValues(alpha: 0.4)
-                              : PosColors.borderSubtle,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: PosColors.deepNavyTint,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    p.category,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: PosTypography.body(
-                                      context,
-                                      size: 10.5,
-                                      weight: FontWeight.w600,
-                                      color: PosColors.skyPulse,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                outOfStock ? 'OUT' : '${p.stock} left',
-                                style: PosTypography.mono(
-                                  context,
-                                  size: 10.5,
-                                  color: outOfStock
-                                      ? PosColors.danger
-                                      : p.stock <= 5
-                                      ? PosColors.warning
-                                      : PosColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            p.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: PosTypography.display(
-                              context,
-                              size: 14,
-                              weight: FontWeight.w600,
-                              color: outOfStock
-                                  ? PosColors.textMuted
-                                  : PosColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            '\$${p.price.toStringAsFixed(2)}',
-                            style: PosTypography.mono(
-                              context,
-                              size: 15,
-                              color: outOfStock
-                                  ? PosColors.textMuted
-                                  : PosColors.skyPulse,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
+              itemBuilder: (_, i) =>
+                  _buildProductCard(context, filteredProducts[i]),
             ),
           ),
         ],
@@ -291,15 +320,16 @@ class _PosScreenState extends State<PosScreen> {
   Widget _buildTicketSection(BuildContext context, {required bool isNarrow}) {
     return Container(
       width: isNarrow ? double.infinity : 370,
-      height: isNarrow ? (widget.store.cart.isEmpty ? 140 : 200) : null,
       decoration: BoxDecoration(
         color: PosColors.obsidianSurface,
+        borderRadius: isNarrow ? BorderRadius.circular(16) : null,
         border: isNarrow
-            ? const Border(top: BorderSide(color: PosColors.borderSubtle))
+            ? Border.all(color: PosColors.borderSubtle)
             : const Border(left: BorderSide(color: PosColors.borderSubtle)),
       ),
-      padding: EdgeInsets.all(isNarrow ? 12 : 18),
+      padding: EdgeInsets.all(isNarrow ? 14 : 18),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -329,9 +359,10 @@ class _PosScreenState extends State<PosScreen> {
             ],
           ),
           const Divider(height: 10),
-          Expanded(
-            child: widget.store.cart.isEmpty
-                ? Center(
+          widget.store.cart.isEmpty
+              ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -352,67 +383,72 @@ class _PosScreenState extends State<PosScreen> {
                   ),
                 ],
               ),
-            )
-                : ListView.separated(
-              itemCount: widget.store.cart.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (_, i) {
-                final item = widget.store.cart[i];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.product.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: PosTypography.body(
-                                context,
-                                size: 13,
-                                weight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              '\$${item.subtotal.toStringAsFixed(2)}',
-                              style: PosTypography.mono(
-                                context,
-                                size: 12,
-                                color: PosColors.skyPulse,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.remove_circle_outline, size: 19),
-                        color: PosColors.textSecondary,
-                        onPressed: () =>
-                            widget.store.updateCartQty(item.product.id, -1),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
-                          '${item.quantity}',
-                          style: PosTypography.mono(context, size: 13.5),
-                        ),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.add_circle_outline, size: 19),
-                        color: PosColors.skyPulse,
-                        onPressed: () =>
-                            widget.store.updateCartQty(item.product.id, 1),
-                      ),
-                    ],
-                  ),
-                );
-              },
             ),
+          )
+              : ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: widget.store.cart.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, i) {
+              final item = widget.store.cart[i];
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.product.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: PosTypography.body(
+                              context,
+                              size: 13,
+                              weight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '\$${item.subtotal.toStringAsFixed(2)}',
+                            style: PosTypography.mono(
+                              context,
+                              size: 12,
+                              color: PosColors.skyPulse,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(
+                        Icons.remove_circle_outline,
+                        size: 19,
+                      ),
+                      color: PosColors.textSecondary,
+                      onPressed: () => widget.store
+                          .updateCartQty(item.product.id, -1),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        '${item.quantity}',
+                        style: PosTypography.mono(context, size: 13.5),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.add_circle_outline, size: 19),
+                      color: PosColors.skyPulse,
+                      onPressed: () =>
+                          widget.store.updateCartQty(item.product.id, 1),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
           const Divider(height: 10),
           Container(
@@ -457,28 +493,35 @@ class _PosScreenState extends State<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          MediaQuery.of(context).size.width < 760
-              ? 'POS Register'
-              : 'Point of Sale Register',
+          screenWidth < 760 ? 'POS Register' : 'Point of Sale Register',
         ),
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 760;
           if (isNarrow) {
-            return Column(
-              children: [
-                Expanded(child: _buildCatalogSection(context, isNarrow: true)),
-                _buildTicketSection(context, isNarrow: true),
-              ],
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  _buildCatalogSection(context, isNarrow: true),
+                  const SizedBox(height: 16),
+                  _buildTicketSection(context, isNarrow: true),
+                ],
+              ),
             );
           }
           return Row(
             children: [
-              Expanded(flex: 3, child: _buildCatalogSection(context, isNarrow: false)),
+              Expanded(
+                flex: 3,
+                child: _buildCatalogSection(context, isNarrow: false),
+              ),
               _buildTicketSection(context, isNarrow: false),
             ],
           );
@@ -500,66 +543,105 @@ void showReceiptDialog(BuildContext context, PosOrder order) {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-            Text(
-              'Cashier: ${order.cashierName}',
-              style: PosTypography.body(ctx, size: 13, color: PosColors.textSecondary),
-            ),
-            Text(
-              'Date: ${order.createdAt.toString().substring(0, 16)}',
-              style: PosTypography.body(ctx, size: 13, color: PosColors.textSecondary),
-            ),
-            const SizedBox(height: 10),
-            const Divider(),
-            ...order.items.map(
-                  (item) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('${item.product.name} ×${item.quantity}', style: PosTypography.body(ctx)),
-                    Text(
-                      '\$${item.subtotal.toStringAsFixed(2)}',
-                      style: PosTypography.mono(ctx, size: 13),
-                    ),
-                  ],
+              Text(
+                'Cashier: ${order.cashierName}',
+                style: PosTypography.body(
+                  ctx,
+                  size: 13,
+                  color: PosColors.textSecondary,
                 ),
               ),
-            ),
-            const Divider(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Total', style: PosTypography.display(ctx, size: 15)),
-                Text(
-                  '\$${order.total.toStringAsFixed(2)}',
-                  style: PosTypography.mono(ctx, size: 16, color: PosColors.skyPulse),
+              Text(
+                'Date: ${order.createdAt.toString().substring(0, 16)}',
+                style: PosTypography.body(
+                  ctx,
+                  size: 13,
+                  color: PosColors.textSecondary,
                 ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Cash Paid', style: PosTypography.body(ctx, size: 13, color: PosColors.textSecondary)),
-                Text('\$${order.cashReceived.toStringAsFixed(2)}', style: PosTypography.mono(ctx, size: 13)),
-              ],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Change Due', style: PosTypography.body(ctx, size: 13, color: PosColors.textSecondary)),
-                Text(
-                  '\$${order.changeDue.toStringAsFixed(2)}',
-                  style: PosTypography.mono(ctx, size: 13, color: PosColors.success),
+              ),
+              const SizedBox(height: 10),
+              const Divider(),
+              ...order.items.map(
+                    (item) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${item.product.name} ×${item.quantity}',
+                        style: PosTypography.body(ctx),
+                      ),
+                      Text(
+                        '\$${item.subtotal.toStringAsFixed(2)}',
+                        style: PosTypography.mono(ctx, size: 13),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ],
+              ),
+              const Divider(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Total', style: PosTypography.display(ctx, size: 15)),
+                  Text(
+                    '\$${order.total.toStringAsFixed(2)}',
+                    style: PosTypography.mono(
+                      ctx,
+                      size: 16,
+                      color: PosColors.skyPulse,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Cash Paid',
+                    style: PosTypography.body(
+                      ctx,
+                      size: 13,
+                      color: PosColors.textSecondary,
+                    ),
+                  ),
+                  Text(
+                    '\$${order.cashReceived.toStringAsFixed(2)}',
+                    style: PosTypography.mono(ctx, size: 13),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Change Due',
+                    style: PosTypography.body(
+                      ctx,
+                      size: 13,
+                      color: PosColors.textSecondary,
+                    ),
+                  ),
+                  Text(
+                    '\$${order.changeDue.toStringAsFixed(2)}',
+                    style: PosTypography.mono(
+                      ctx,
+                      size: 13,
+                      color: PosColors.success,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-    ),
       actions: [
-        FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Done'),
+        ),
       ],
     ),
   );
